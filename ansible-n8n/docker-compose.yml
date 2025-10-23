@@ -1,0 +1,36 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=n8n_db
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n
+      - DB_POSTGRESDB_PASSWORD=n8n
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin123
+      - N8N_SECURE_COOKIE=false
+      - N8N_API_DISABLED=false
+      - N8N_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzNjQwNTgxMy1mNmIzLTQwOGUtOTUxNS00YjRjYzllZmUyZmQiLCJpc3MiOiJuOG4iLCJhdWQiOiJwdWJsaWMtYXBpIiwiaWF0IjoxNzYwODEyODM1LCJleHAiOjE3NjU5NDc2MDB9.yy9L16x1L4XuGHDTC2K_yuAGwGHcwEo3XnZ0eJtMfrM
+      - N8N_HOST=172.173.84.169
+      - WEBHOOK_URL=http://172.173.84.169:5678/
+    volumes:
+      - /home/ubuntu/n8n_data:/home/node/.n8n
+    depends_on:
+      - n8n_db
+
+  n8n_db:
+    image: postgres:15
+    restart: always
+    environment:
+      - POSTGRES_USER=n8n
+      - POSTGRES_PASSWORD=n8n
+      - POSTGRES_DB=n8n
+    volumes:
+      - /home/ubuntu/postgres_data:/var/lib/postgresql/data

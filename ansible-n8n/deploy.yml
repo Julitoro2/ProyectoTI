@@ -1,0 +1,85 @@
+---
+- name: Deploy n8n environment
+  hosts: all
+  become: true
+
+  vars:
+    n8n_dir: /opt/n8n
+    n8n_flow_file: flow.json
+    n8n_api_url: "http://localhost:5678/api/v1/workflows"
+    n8n_api_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzNjQwNTgxMy1mNmIzLTQwOGUtOTUxNS00YjRjYzllZmUyZmQiLCJpc3MiOiJuOG4iLCJhdWQiOiJwdWJsaWMtYXBpIiwiaWF0IjoxNzYwODEyODM1LCJleHAiOjE3NjU5NDc2MDB9.yy9L16x1L4XuGHDTC2K_yuAGwGHcwEo3XnZ0eJtMfrM"
+
+  tasks:
+    - name: Ensure apt is updated
+      apt:
+        update_cache: yes
+
+    - name: Ensure Docker is installed
+      block:
+        - name: Remove conflicting Docker packages
+          apt:
+            name:
+              - docker.io
+              - docker-ce
+              - docker-ce-cli
+              - containerd
+              - containerd.io
+            state: absent
+          ignore_errors: yes
+
+        - name: Install Docker using official convenience script
+          shell: curl -fsSL https://get.docker.com | sh
+          args:
+            executable: /bin/bash
+
+    - name: Create n8n directory
+      file:
+        path: "{{ n8n_dir }}"
+        state: directory
+
+    - name: Copy docker-compose.yml to remote VM
+      copy:
+        src: docker-compose.yml
+        dest: "{{ n8n_dir }}/docker-compose.yml"
+
+    - name: Run docker-compose up
+      community.docker.docker_compose:
+        project_src: "{{ n8n_dir }}"
+        state: present
+
+    - name: Wait for n8n to start
+      uri:
+        url: "http://localhost:5678"
+        method: GET
+        status_code: 200
+      register: result
+      retries: 30
+      delay: 5
+      until: result.status == 200
+
+    - name: Clean n8n JSON for API import
+      delegate_to: localhost
+      shell: |
+        cat ./{{ n8n_flow_file }} | jq 'del(.id, .versionId, .createdAt, .updatedAt)' > ./clean_flow.json
+
+    - name: Upload cleaned n8n flow JSON to server
+      copy:
+        src: ./clean_flow.json
+        dest: "{{ n8n_dir }}/clean_flow.json"
+
+    - name: Import cleaned flow into n8n via API
+      uri:
+        url: "{{ n8n_api_url }}"
+        method: POST
+        headers:
+          Content-Type: "application/json"
+          X-N8N-API-KEY: "{{ n8n_api_key }}"
+        body: "{{ lookup('file', './clean_flow.json') }}"
+        body_format: json
+        status_code: 200,201
+      register: import_result
+      ignore_errors: yes
+
+    - name: Show import result
+      debug:
+        var: import_result.json
